@@ -1,0 +1,1156 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GTO Cash Game Poker Strategy & Range Explorer</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            slate: {
+              950: '#090d16',
+              900: '#0f172a',
+              850: '#162032',
+              800: '#1e293b',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #090d16;
+      color: #f8fafc;
+    }
+    /* Custom scrollbar for sleek solver look */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+    /* Matrix cell hover & active transitions */
+    .matrix-cell {
+      transition: transform 0.1s ease, box-shadow 0.12s ease, filter 0.12s ease;
+      user-select: none;
+    }
+    .matrix-cell:hover {
+      transform: scale(1.08);
+      z-index: 20;
+      box-shadow: 0 0 0 2px #f8fafc, 0 4px 12px rgba(0, 0, 0, 0.6);
+    }
+    .matrix-cell.selected-cell {
+      box-shadow: 0 0 0 2px #38bdf8, 0 0 12px rgba(56, 189, 248, 0.5);
+      z-index: 15;
+    }
+    /* Subtle glass panel */
+    .solver-card {
+      background: linear-gradient(180deg, rgba(30, 41, 59, 0.65) 0%, rgba(15, 23, 42, 0.85) 100%);
+      border: 1px solid rgba(71, 85, 105, 0.45);
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-sky-500/30 selection:text-sky-200">
+
+  <!-- Top Navigation Bar -->
+  <header class="sticky top-0 z-40 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-col sm:flex-row items-center justify-between gap-3">
+      <!-- Brand -->
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-rose-500 to-amber-500 flex items-center justify-center shadow-lg shadow-rose-500/20">
+          <svg class="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M12 2C9.5 6.5 4 9.5 4 14.5C4 17.5 6.5 19.5 9 19.5C10.3 19.5 11.4 18.9 12 18C12.6 18.9 13.7 19.5 15 19.5C17.5 19.5 20 17.5 20 14.5C20 9.5 14.5 6.5 12 2ZM12 19.5L10.5 22H13.5L12 19.5Z"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-white leading-tight">
+            Cash Game GTO Explorer
+          </h1>
+          <p class="text-xs text-slate-400">6-Max / 7-Max Cash Pre-Flop Ranges &amp; Post-Flop Playbook</p>
+        </div>
+      </div>
+
+      <!-- Main Tabs -->
+      <nav class="flex bg-slate-900 p-1 rounded-xl border border-slate-800 w-full sm:w-auto">
+        <button id="tab-btn-preflop" onclick="switchTab('preflop')"
+          class="flex-1 sm:flex-none px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all bg-slate-800 text-white shadow-sm">
+          Pre-Flop Range Matrix
+        </button>
+        <button id="tab-btn-postflop" onclick="switchTab('postflop')"
+          class="flex-1 sm:flex-none px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all text-slate-400 hover:text-slate-200">
+          Post-Flop, Turn &amp; River Playbook
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+    <!-- ========================================================= -->
+    <!-- TAB 1: PRE-FLOP RANGE MATRIX                              -->
+    <!-- ========================================================= -->
+    <section id="tab-preflop" class="space-y-6">
+
+      <!-- Top Controls Grid -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+
+        <!-- Left: Stack Depth & Scenario Selectors -->
+        <div class="lg:col-span-7 solver-card rounded-2xl p-4 sm:p-5 space-y-4">
+          <!-- Stack Depth Selector -->
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">1. Effective Stack Depth (BBs)</span>
+              <span id="stack-badge" class="text-xs font-mono px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-300 border border-sky-500/30">100 BB Baseline</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2" id="stack-buttons">
+              <button onclick="setStack('short')" data-stack="short"
+                class="stack-btn px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border transition-all bg-slate-900/80 border-slate-700/80 text-slate-300 hover:border-slate-500">
+                Short <span class="block text-[11px] font-normal opacity-75">&lt; 40 BB</span>
+              </button>
+              <button onclick="setStack('standard')" data-stack="standard"
+                class="stack-btn px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border transition-all bg-sky-500/20 border-sky-400 text-white shadow-sm shadow-sky-500/10">
+                Standard <span class="block text-[11px] font-normal opacity-80">100 BB</span>
+              </button>
+              <button onclick="setStack('deep')" data-stack="deep"
+                class="stack-btn px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border transition-all bg-slate-900/80 border-slate-700/80 text-slate-300 hover:border-slate-500">
+                Deep <span class="block text-[11px] font-normal opacity-75">150–200+ BB</span>
+              </button>
+            </div>
+            <p id="stack-explanation" class="mt-2.5 text-xs text-slate-300 leading-relaxed bg-slate-900/70 rounded-lg p-2.5 border border-slate-800">
+              <!-- Populated by JS -->
+            </p>
+          </div>
+
+          <!-- Scenario / Bet Action Selector -->
+          <div>
+            <span class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">2. Pre-Flop Scenario / Bet Action</span>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2" id="scenario-buttons">
+              <button onclick="setScenario('rfi')" data-scenario="rfi"
+                class="scenario-btn px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border transition-all bg-rose-500/20 border-rose-400 text-white">
+                Open / 2-Bet (RFI)
+              </button>
+              <button onclick="setScenario('vs_open')" data-scenario="vs_open"
+                class="scenario-btn px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border transition-all bg-slate-900/80 border-slate-700/80 text-slate-300 hover:border-slate-500">
+                Facing Open (3-Bet / Call)
+              </button>
+              <button onclick="setScenario('vs_3bet')" data-scenario="vs_3bet"
+                class="scenario-btn px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border transition-all bg-slate-900/80 border-slate-700/80 text-slate-300 hover:border-slate-500">
+                Facing 3-Bet (4-Bet / Call)
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Table Position Selector & Visual Oval Table -->
+        <div class="lg:col-span-5 solver-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">3. Table Position</span>
+            <span id="position-label" class="text-xs font-semibold text-emerald-400">UTG — Under the Gun</span>
+          </div>
+
+          <!-- Visual Mini Oval Poker Table SVG -->
+          <div class="relative w-full flex items-center justify-center my-1">
+            <svg viewBox="0 0 360 150" class="w-full max-w-[340px] h-auto select-none">
+              <!-- Outer Rail -->
+              <rect x="28" y="24" width="304" height="102" rx="51" fill="#1e293b" stroke="#334155" stroke-width="3"/>
+              <!-- Felt -->
+              <rect x="38" y="34" width="284" height="82" rx="41" fill="#064e3b" stroke="#047857" stroke-width="2"/>
+              <!-- Inner Felt Line -->
+              <rect x="48" y="44" width="264" height="62" rx="31" fill="none" stroke="#10b981" stroke-opacity="0.25" stroke-width="1" stroke-dasharray="4 4"/>
+              <!-- Center Label -->
+              <text x="180" y="79" text-anchor="middle" fill="#a7f3d0" fill-opacity="0.55" font-size="11" font-weight="700" letter-spacing="2">CASH GAME</text>
+
+              <!-- Seats (clickable SVG groups) -->
+              <!-- UTG (Bottom Left) -->
+              <g id="seat-UTG" onclick="setPosition('UTG')" class="cursor-pointer">
+                <circle cx="85" cy="128" r="17" fill="#1e293b" stroke="#475569" stroke-width="2" class="seat-circle transition-all"/>
+                <text x="85" y="132" text-anchor="middle" fill="#cbd5e1" font-size="9.5" font-weight="700" class="seat-text">UTG</text>
+              </g>
+              <!-- UTG+1 (Mid Left) -->
+              <g id="seat-UTG1" onclick="setPosition('UTG1')" class="cursor-pointer">
+                <circle cx="32" cy="75" r="17" fill="#1e293b" stroke="#475569" stroke-width="2" class="seat-circle transition-all"/>
+                <text x="32" y="79" text-anchor="middle" fill="#cbd5e1" font-size="8.5" font-weight="700" class="seat-text">UTG+1</text>
+              </g>
+              <!-- MP (Top Left) -->
+              <g id="seat-MP" onclick="setPosition('MP')" class="cursor-pointer">
+                <circle cx="105" cy="22" r="17" fill="#1e293b" stroke="#475569" stroke-width="2" class="seat-circle transition-all"/>
+                <text x="105" y="26" text-anchor="middle" fill="#cbd5e1" font-size="9.5" font-weight="700" class="seat-text">MP</text>
+              </g>
+              <!-- CO (Top Right) -->
+              <g id="seat-CO" onclick="setPosition('CO')" class="cursor-pointer">
+                <circle cx="235" cy="22" r="17" fill="#1e293b" stroke="#475569" stroke-width="2" class="seat-circle transition-all"/>
+                <text x="235" y="26" text-anchor="middle" fill="#cbd5e1" font-size="9.5" font-weight="700" class="seat-text">CO</text>
+              </g>
+              <!-- BTN (Mid Right) -->
+              <g id="seat-BTN" onclick="setPosition('BTN')" class="cursor-pointer">
+                <circle cx="326" cy="75" r="17" fill="#1e293b" stroke="#475569" stroke-width="2" class="seat-circle transition-all"/>
+                <text x="326" y="79" text-anchor="middle" fill="#cbd5e1" font-size="9.5" font-weight="700" class="seat-text">BTN</text>
+                <!-- Dealer Puck -->
+                <circle cx="303" cy="60" r="6.5" fill="#f8fafc" stroke="#0f172a" stroke-width="1"/>
+                <text x="303" y="63" text-anchor="middle" fill="#0f172a" font-size="7" font-weight="800">D</text>
+              </g>
+              <!-- SB (Bottom Right) -->
+              <g id="seat-SB" onclick="setPosition('SB')" class="cursor-pointer">
+                <circle cx="265" cy="128" r="17" fill="#1e293b" stroke="#475569" stroke-width="2" class="seat-circle transition-all"/>
+                <text x="265" y="132" text-anchor="middle" fill="#cbd5e1" font-size="9.5" font-weight="700" class="seat-text">SB</text>
+              </g>
+              <!-- BB (Bottom Center) -->
+              <g id="seat-BB" onclick="setPosition('BB')" class="cursor-pointer">
+                <circle cx="175" cy="128" r="17" fill="#1e293b" stroke="#475569" stroke-width="2" class="seat-circle transition-all"/>
+                <text x="175" y="132" text-anchor="middle" fill="#cbd5e1" font-size="9.5" font-weight="700" class="seat-text">BB</text>
+              </g>
+            </svg>
+          </div>
+
+          <!-- Quick Position Pills -->
+          <div class="grid grid-cols-7 gap-1.5 mt-2" id="position-pills">
+            <button onclick="setPosition('UTG')" data-pos="UTG" class="pos-btn py-1.5 rounded-lg text-xs font-bold border transition-all">UTG</button>
+            <button onclick="setPosition('UTG1')" data-pos="UTG1" class="pos-btn py-1.5 rounded-lg text-xs font-bold border transition-all">UTG+1</button>
+            <button onclick="setPosition('MP')" data-pos="MP" class="pos-btn py-1.5 rounded-lg text-xs font-bold border transition-all">MP</button>
+            <button onclick="setPosition('CO')" data-pos="CO" class="pos-btn py-1.5 rounded-lg text-xs font-bold border transition-all">CO</button>
+            <button onclick="setPosition('BTN')" data-pos="BTN" class="pos-btn py-1.5 rounded-lg text-xs font-bold border transition-all">BTN</button>
+            <button onclick="setPosition('SB')" data-pos="SB" class="pos-btn py-1.5 rounded-lg text-xs font-bold border transition-all">SB</button>
+            <button onclick="setPosition('BB')" data-pos="BB" class="pos-btn py-1.5 rounded-lg text-xs font-bold border transition-all">BB</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- BB RFI Notice Banner (only visible when BB + RFI) -->
+      <div id="bb-rfi-notice" class="hidden rounded-xl bg-amber-500/10 border border-amber-500/30 px-4 py-3 text-xs sm:text-sm text-amber-200 flex items-start gap-3">
+        <svg class="w-5 h-5 text-amber-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+        </svg>
+        <div>
+          <span class="font-bold text-amber-300">Big Blind Note:</span> In the BB, if everyone folds to you, you automatically win the pot! The matrix below shows your <strong class="text-white">Vs. Limp / Iso-Raise</strong> strategy (raising for value/bluff against a limper, or checking behind for free).
+        </div>
+      </div>
+
+      <!-- Live Range Stats Bar -->
+      <div class="solver-card rounded-2xl p-4 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
+        <div class="flex flex-wrap items-center gap-3 sm:gap-5">
+          <div>
+            <span class="block text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Playable Range</span>
+            <span id="stat-playable" class="text-xl sm:text-2xl font-mono font-bold text-white">14.2%</span>
+          </div>
+          <div class="h-8 w-px bg-slate-800 hidden sm:block"></div>
+          <div class="flex flex-wrap items-center gap-2.5 text-xs font-mono">
+            <span class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-300 border border-rose-500/30">
+              <span class="w-2.5 h-2.5 rounded-sm bg-rose-500"></span>
+              Raise: <strong id="stat-raise">0%</strong>
+            </span>
+            <span class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30">
+              <span class="w-2.5 h-2.5 rounded-sm bg-amber-500"></span>
+              Bluff: <strong id="stat-bluff">0%</strong>
+            </span>
+            <span class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+              <span class="w-2.5 h-2.5 rounded-sm bg-emerald-500"></span>
+              Call: <strong id="stat-call">0%</strong>
+            </span>
+            <span class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-violet-500/15 text-violet-300 border border-violet-500/30">
+              <span class="w-2.5 h-2.5 rounded-sm bg-violet-500"></span>
+              Mixed: <strong id="stat-mixed">0%</strong>
+            </span>
+            <span class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 text-slate-400 border border-slate-700">
+              <span class="w-2.5 h-2.5 rounded-sm bg-slate-700"></span>
+              Fold: <strong id="stat-fold">0%</strong>
+            </span>
+          </div>
+        </div>
+
+        <!-- Recommended Bet Sizing Badge -->
+        <div class="w-full lg:w-auto flex items-center gap-2.5 bg-slate-900/90 border border-sky-500/30 rounded-xl px-3.5 py-2">
+          <span class="text-[11px] uppercase tracking-wider font-bold text-sky-400 shrink-0">Sizing:</span>
+          <span id="sizing-badge" class="text-xs sm:text-sm font-medium text-slate-100">Open to 2.5x–3x BB</span>
+        </div>
+      </div>
+
+      <!-- Matrix + Hand Inspector Grid -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+        <!-- 13x13 Hand Matrix -->
+        <div class="lg:col-span-8 solver-card rounded-2xl p-3 sm:p-4">
+          <div class="flex items-center justify-between mb-3 px-1">
+            <h2 id="matrix-title" class="text-sm sm:text-base font-bold text-white">UTG — Open / 2-Bet (RFI) • 100 BB</h2>
+            <span class="text-[11px] text-slate-400 hidden sm:inline">Diagonal: Pairs • Upper-Right: Suited • Lower-Left: Offsuit</span>
+          </div>
+
+          <!-- 13x13 Grid Container -->
+          <div id="hand-matrix" class="grid grid-cols-13 gap-1 sm:gap-1.5 aspect-square w-full max-w-[660px] mx-auto" style="grid-template-columns: repeat(13, minmax(0, 1fr));">
+            <!-- Generated by JS -->
+          </div>
+        </div>
+
+        <!-- Interactive Hand Inspector Panel -->
+        <div class="lg:col-span-4 space-y-4">
+          <div class="solver-card rounded-2xl p-5 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div>
+                <span class="text-[11px] uppercase tracking-wider font-semibold text-slate-400">Hand Inspector</span>
+                <h3 id="inspector-hand" class="text-2xl font-mono font-extrabold text-white mt-0.5">AKs</h3>
+                <p id="inspector-fullname" class="text-xs text-slate-400">Ace-King Suited • 4 combos</p>
+              </div>
+              <div id="inspector-action-badge" class="px-3 py-1.5 rounded-xl text-xs font-bold uppercase tracking-wide bg-rose-500/20 text-rose-300 border border-rose-500/40">
+                Value Raise
+              </div>
+            </div>
+
+            <div>
+              <span class="text-xs font-semibold text-slate-300 block mb-1.5">Strategic Rationale</span>
+              <p id="inspector-reason" class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                Hover or click any hand in the 13×13 matrix to inspect its exact strategic role for your current position, stack depth, and bet scenario.
+              </p>
+            </div>
+
+            <div class="bg-slate-900/70 rounded-xl p-3 border border-slate-800 space-y-2 text-xs">
+              <div class="flex justify-between">
+                <span class="text-slate-400">Hand Category:</span>
+                <span id="inspector-category" class="font-semibold text-slate-200">Premium Suited Broadway</span>
+              </div>
+              <div class="flex justify-between">
+                <span class="text-slate-400">Combo Weight:</span>
+                <span id="inspector-combos" class="font-mono font-semibold text-slate-200">4 / 1,326 (0.30%)</span>
+              </div>
+              <div class="flex justify-between">
+                <span class="text-slate-400">Current Spot:</span>
+                <span id="inspector-spot" class="font-semibold text-sky-300">UTG • RFI • 100 BB</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Legend & Quick Cash Game Tips -->
+          <div class="solver-card rounded-2xl p-5 space-y-3">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400">Color Legend</h4>
+            <div class="space-y-2 text-xs">
+              <div class="flex items-center gap-2.5">
+                <span class="w-4 h-4 rounded bg-rose-500 shrink-0"></span>
+                <span class="text-slate-200"><strong class="text-white">Value Raise</strong> — Primary 2-bet, 3-bet, or 4-bet for value.</span>
+              </div>
+              <div class="flex items-center gap-2.5">
+                <span class="w-4 h-4 rounded bg-amber-500 shrink-0"></span>
+                <span class="text-slate-200"><strong class="text-white">Bluff / Polarized</strong> — 3-bet/4-bet bluffs with blockers or board coverage.</span>
+              </div>
+              <div class="flex items-center gap-2.5">
+                <span class="w-4 h-4 rounded bg-emerald-500 shrink-0"></span>
+                <span class="text-slate-200"><strong class="text-white">Call / Flat</strong> — Profitable call with position, pot odds, or implied odds.</span>
+              </div>
+              <div class="flex items-center gap-2.5">
+                <span class="w-4 h-4 rounded bg-violet-500 shrink-0"></span>
+                <span class="text-slate-200"><strong class="text-white">Mixed / Situational</strong> — Play based on table dynamics, rake, or villain tendencies.</span>
+              </div>
+              <div class="flex items-center gap-2.5">
+                <span class="w-4 h-4 rounded bg-slate-800 border border-slate-700 shrink-0"></span>
+                <span class="text-slate-400"><strong class="text-slate-300">Fold</strong> — Negative EV in cash games; discipline saves BBs.</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- TAB 2: POST-FLOP, TURN & RIVER PLAYBOOK                   -->
+    <!-- ========================================================= -->
+    <section id="tab-postflop" class="hidden space-y-6">
+
+      <!-- 1. Interactive Pot Odds, Equity & SPR Calculator -->
+      <div class="solver-card rounded-2xl p-5 sm:p-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-5">
+          <div>
+            <h2 class="text-lg font-bold text-white">Interactive Pot Odds, Equity &amp; SPR Calculator</h2>
+            <p class="text-xs sm:text-sm text-slate-400">Plug in your live cash game numbers to see exact breakeven equity, MDF, and stack commitment thresholds.</p>
+          </div>
+          <span class="text-xs font-mono px-3 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 self-start sm:self-auto">Live Solver Math</span>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <!-- Inputs -->
+          <div class="lg:col-span-5 space-y-4">
+            <div>
+              <label for="calc-pot" class="block text-xs font-semibold text-slate-300 mb-1.5">Current Pot Size (BB)</label>
+              <input id="calc-pot" type="number" min="0.5" step="0.5" value="12" oninput="updateCalculator()"
+                class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-sky-400 focus:ring-1 focus:ring-sky-400" />
+            </div>
+            <div>
+              <label for="calc-bet" class="block text-xs font-semibold text-slate-300 mb-1.5">Bet Facing You to Call (BB)</label>
+              <input id="calc-bet" type="number" min="0.5" step="0.5" value="6" oninput="updateCalculator()"
+                class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-sky-400 focus:ring-1 focus:ring-sky-400" />
+            </div>
+            <div>
+              <label for="calc-stack" class="block text-xs font-semibold text-slate-300 mb-1.5">Your Remaining Effective Stack (BB)</label>
+              <input id="calc-stack" type="number" min="1" step="1" value="88" oninput="updateCalculator()"
+                class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-sky-400 focus:ring-1 focus:ring-sky-400" />
+            </div>
+          </div>
+
+          <!-- Outputs -->
+          <div class="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4 flex flex-col justify-between">
+              <span class="text-xs font-semibold text-slate-400">Required Equity to Call</span>
+              <div class="my-2">
+                <span id="out-equity" class="text-3xl font-mono font-extrabold text-sky-400">25.0%</span>
+              </div>
+              <p class="text-[11px] text-slate-400">Formula: Bet / (Pot + 2 × Bet). Call if your hand/draw equity beats this %.</p>
+            </div>
+
+            <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4 flex flex-col justify-between">
+              <span class="text-xs font-semibold text-slate-400">Pot Odds Ratio</span>
+              <div class="my-2">
+                <span id="out-odds" class="text-3xl font-mono font-extrabold text-emerald-400">3.0 : 1</span>
+              </div>
+              <p class="text-[11px] text-slate-400">You are risking 1 unit to win <span id="out-odds-num" class="text-slate-200 font-semibold">3.0</span> units in the total pot.</p>
+            </div>
+
+            <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4 flex flex-col justify-between">
+              <span class="text-xs font-semibold text-slate-400">Minimum Defense Freq (MDF)</span>
+              <div class="my-2">
+                <span id="out-mdf" class="text-3xl font-mono font-extrabold text-amber-400">66.7%</span>
+              </div>
+              <p class="text-[11px] text-slate-400">Formula: Pot / (Pot + Bet). Defend roughly this % of your range to prevent auto-profit bluffs.</p>
+            </div>
+
+            <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4 flex flex-col justify-between">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold text-slate-400">Stack-to-Pot Ratio (SPR)</span>
+                <span id="out-spr-tag" class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300">Medium SPR</span>
+              </div>
+              <div class="my-2">
+                <span id="out-spr" class="text-3xl font-mono font-extrabold text-white">7.3</span>
+              </div>
+              <p id="out-spr-desc" class="text-[11px] text-slate-300">Medium SPR (3–7): Strong top pairs &amp; two pairs can play for stacks.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. Street-by-Street Strategy Cards -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <!-- Flop Card -->
+        <div class="solver-card rounded-2xl p-5 space-y-3 border-t-2 border-t-sky-500">
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-bold text-white">Flop Strategy</h3>
+            <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-sky-500/15 text-sky-300">C-Betting &amp; Texture</span>
+          </div>
+          <ul class="space-y-2.5 text-xs sm:text-sm text-slate-300 leading-relaxed">
+            <li><strong class="text-white">Range vs. Nut Advantage:</strong> As the pre-flop raiser, you hold more overpairs and strong top pairs on high boards (A-K-7, K-8-3). Bet frequently.</li>
+            <li><strong class="text-white">Dry / Static Boards (e.g., K-7-2 rainbow):</strong> Few draws exist. Use a <span class="text-sky-300 font-semibold">high frequency, small C-bet (25%–33% pot)</span> to deny equity cheaply.</li>
+            <li><strong class="text-white">Wet / Dynamic Boards (e.g., J-T-8 two-tone):</strong> Hits the caller's range hard. Use a <span class="text-amber-300 font-semibold">lower frequency, larger sizing (66%–75% pot)</span> with strong hands &amp; high-equity draws, and check back medium pairs.</li>
+          </ul>
+        </div>
+
+        <!-- Turn Card -->
+        <div class="solver-card rounded-2xl p-5 space-y-3 border-t-2 border-t-amber-500">
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-bold text-white">Turn Strategy</h3>
+            <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-amber-500/15 text-amber-300">Barreling &amp; Control</span>
+          </div>
+          <ul class="space-y-2.5 text-xs sm:text-sm text-slate-300 leading-relaxed">
+            <li><strong class="text-white">Picking Second Barrels:</strong> Fire again when you have strong value, or semi-bluffs with <span class="text-amber-300 font-semibold">equity + fold equity</span> (flush draws, open-enders, overcards that turn equity).</li>
+            <li><strong class="text-white">Pot Control:</strong> Check back medium-strength hands (e.g., second pair, weak top pair) to keep the pot small and induce river bluffs.</li>
+            <li><strong class="text-white">Avoid "Info Bets":</strong> Never bet "just to see where you're at." Every bet should either get called by worse (value) or fold out better (bluff).</li>
+          </ul>
+        </div>
+
+        <!-- River Card -->
+        <div class="solver-card rounded-2xl p-5 space-y-3 border-t-2 border-t-rose-500">
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-bold text-white">River Strategy</h3>
+            <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-rose-500/15 text-rose-300">Polarization</span>
+          </div>
+          <ul class="space-y-2.5 text-xs sm:text-sm text-slate-300 leading-relaxed">
+            <li><strong class="text-white">Polarize Your Bets:</strong> On the river, no more cards are coming. Bet your <span class="text-rose-300 font-semibold">strongest value hands</span> and <span class="text-amber-300 font-semibold">missed draws with key blockers</span> (e.g., holding the Ace of the flush suit). Check back medium showdown value.</li>
+            <li><strong class="text-white">Value Sizing:</strong> Size up (66%–100%+ pot) when your opponent's range is capped and likely to hero-call.</li>
+            <li class="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-200">
+              <strong class="text-rose-300">Low-Stakes Golden Rule:</strong> Respect river raises! Most cash game players massively under-bluff river raises—fold your one-pair hands unless you have a specific read.
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- 3. Quick Draw Equity Cheat Sheet -->
+      <div class="solver-card rounded-2xl p-5 sm:p-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+          <div>
+            <h3 class="text-base sm:text-lg font-bold text-white">Quick Draw Equity Cheat Sheet (Rule of 2 &amp; 4)</h3>
+            <p class="text-xs text-slate-400">Multiply your outs by <strong>4</strong> on the Flop (with 2 cards to come) or by <strong>2</strong> on the Turn (1 card to come) for a fast table estimate.</p>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr class="border-b border-slate-800 text-slate-400 uppercase text-[11px] tracking-wider">
+                <th class="py-3 px-3">Draw Type</th>
+                <th class="py-3 px-3">Outs</th>
+                <th class="py-3 px-3">Flop → River (Exact)</th>
+                <th class="py-3 px-3">Turn → River (Exact)</th>
+                <th class="py-3 px-3">Typical Play</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800/70 text-slate-200">
+              <tr class="hover:bg-slate-800/40">
+                <td class="py-3 px-3 font-semibold text-white">Gutshot Straight Draw</td>
+                <td class="py-3 px-3 font-mono text-slate-300">4</td>
+                <td class="py-3 px-3 font-mono text-sky-300">16.5%</td>
+                <td class="py-3 px-3 font-mono text-amber-300">8.7%</td>
+                <td class="py-3 px-3 text-slate-400">Call small bets with implied odds or use as a bluff</td>
+              </tr>
+              <tr class="hover:bg-slate-800/40">
+                <td class="py-3 px-3 font-semibold text-white">Two Overcards</td>
+                <td class="py-3 px-3 font-mono text-slate-300">6</td>
+                <td class="py-3 px-3 font-mono text-sky-300">24.1%</td>
+                <td class="py-3 px-3 font-mono text-amber-300">13.0%</td>
+                <td class="py-3 px-3 text-slate-400">Float in position vs. small C-bets</td>
+              </tr>
+              <tr class="hover:bg-slate-800/40">
+                <td class="py-3 px-3 font-semibold text-white">Open-Ended Straight Draw (OESD)</td>
+                <td class="py-3 px-3 font-mono text-slate-300">8</td>
+                <td class="py-3 px-3 font-mono text-sky-300">31.5%</td>
+                <td class="py-3 px-3 font-mono text-amber-300">17.4%</td>
+                <td class="py-3 px-3 text-slate-400">Strong call or semi-bluff raise</td>
+              </tr>
+              <tr class="hover:bg-slate-800/40">
+                <td class="py-3 px-3 font-semibold text-white">Flush Draw</td>
+                <td class="py-3 px-3 font-mono text-slate-300">9</td>
+                <td class="py-3 px-3 font-mono text-sky-300">35.0%</td>
+                <td class="py-3 px-3 font-mono text-amber-300">19.6%</td>
+                <td class="py-3 px-3 text-slate-400">Call up to ~pot-sized bets or semi-bluff</td>
+              </tr>
+              <tr class="hover:bg-slate-800/40">
+                <td class="py-3 px-3 font-semibold text-white">Flush + Gutshot Combo</td>
+                <td class="py-3 px-3 font-mono text-slate-300">12</td>
+                <td class="py-3 px-3 font-mono text-emerald-400 font-bold">45.0%</td>
+                <td class="py-3 px-3 font-mono text-amber-300">26.1%</td>
+                <td class="py-3 px-3 text-slate-300">Aggressive semi-bluff; happy to get it in on flop</td>
+              </tr>
+              <tr class="hover:bg-slate-800/40">
+                <td class="py-3 px-3 font-semibold text-white">Flush + OESD Monster Combo</td>
+                <td class="py-3 px-3 font-mono text-slate-300">15</td>
+                <td class="py-3 px-3 font-mono text-emerald-400 font-bold">54.1%</td>
+                <td class="py-3 px-3 font-mono text-emerald-300 font-bold">32.6%</td>
+                <td class="py-3 px-3 text-emerald-300">Favorite vs. Top Pair! Play fast &amp; build the pot</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. CONSTANTS & STATE
+    // =========================================================================
+    const RANKS = ['A', 'K', 'Q', 'J', 'T', '9', '8', '7', '6', '5', '4', '3', '2'];
+    const RANK_NAMES = {
+      A: 'Ace', K: 'King', Q: 'Queen', J: 'Jack', T: 'Ten',
+      '9': 'Nine', '8': 'Eight', '7': 'Seven', '6': 'Six',
+      '5': 'Five', '4': 'Four', '3': 'Three', '2': 'Two'
+    };
+
+    const POSITION_INFO = {
+      UTG:  { label: 'UTG — Under the Gun', short: 'UTG' },
+      UTG1: { label: 'UTG+1 — Early Position', short: 'UTG+1' },
+      MP:   { label: 'MP — Middle Position (HJ)', short: 'MP' },
+      CO:   { label: 'CO — Cutoff', short: 'CO' },
+      BTN:  { label: 'BTN — Button (Dealer)', short: 'BTN' },
+      SB:   { label: 'SB — Small Blind', short: 'SB' },
+      BB:   { label: 'BB — Big Blind', short: 'BB' }
+    };
+
+    const STACK_INFO = {
+      short: {
+        badge: '< 40 BB Short Stack',
+        desc: 'Implied odds shrink sharply. High-card strength & top-pair equity dominate; small pocket pairs and suited connectors tighten up, while 3-bets/4-bets commit stacks much faster.'
+      },
+      standard: {
+        badge: '100 BB Baseline',
+        desc: 'Classic cash game GTO baseline. Balanced mix of high-card value, suited connectors for board coverage, and polarized 3-bet/4-bet ranges.'
+      },
+      deep: {
+        badge: '150–200+ BB Deep',
+        desc: 'Implied odds soar! Suited connectors, suited wheel Aces (A2s–A5s), and pocket pairs gain huge value for nut-making potential, while dominated offsuit broadways (ATo, KJo, QJo) tighten against aggression due to reverse implied odds.'
+      }
+    };
+
+    let state = {
+      stack: 'standard',
+      position: 'UTG',
+      scenario: 'rfi',
+      selectedHand: 'AKs'
+    };
+
+    // =========================================================================
+    // 2. HAND NOTATION PARSER
+    // =========================================================================
+    // Parses strings like "66+, ATs+, KTs+, QTs+, JTs, T9s, AJo+, KQo, A5s-A2s"
+    function parseRangeString(str) {
+      const set = new Set();
+      if (!str || !str.trim()) return set;
+      const tokens = str.split(',').map(t => t.trim()).filter(Boolean);
+
+      for (const token of tokens) {
+        if (token.includes('-')) {
+          // Range like 99-66 or A5s-A2s or KQo-KTo
+          const [start, end] = token.split('-').map(s => s.trim());
+          if (start.length === 2 && start[0] === start[1]) {
+            const i1 = RANKS.indexOf(start[0]);
+            const i2 = RANKS.indexOf(end[0]);
+            for (let i = Math.min(i1, i2); i <= Math.max(i1, i2); i++) {
+              set.add(RANKS[i] + RANKS[i]);
+            }
+          } else {
+            const suit = start[2];
+            const high = start[0];
+            const i1 = RANKS.indexOf(start[1]);
+            const i2 = RANKS.indexOf(end[1]);
+            for (let i = Math.min(i1, i2); i <= Math.max(i1, i2); i++) {
+              set.add(high + RANKS[i] + suit);
+            }
+          }
+        } else if (token.endsWith('+')) {
+          const base = token.slice(0, -1);
+          if (base.length === 2 && base[0] === base[1]) {
+            // Pair+: e.g., 66+
+            const idx = RANKS.indexOf(base[0]);
+            for (let i = 0; i <= idx; i++) set.add(RANKS[i] + RANKS[i]);
+          } else {
+            // Suited/Offsuit+: e.g., ATs+ -> ATs, AJs, AQs, AKs
+            const highIdx = RANKS.indexOf(base[0]);
+            const lowIdx = RANKS.indexOf(base[1]);
+            const suit = base[2];
+            for (let i = highIdx + 1; i <= lowIdx; i++) {
+              set.add(RANKS[highIdx] + RANKS[i] + suit);
+            }
+          }
+        } else {
+          set.add(token);
+        }
+      }
+      return set;
+    }
+
+    // =========================================================================
+    // 3. POKER-ACCURATE CASH GAME RANGE ENGINE
+    // =========================================================================
+    // Returns a map { "AA": "raise", "A5s": "bluff", ... } for any Pos x Scenario x Stack
+    function getRangeMap(pos, scenario, stack) {
+      const map = {};
+      const apply = (str, action) => {
+        for (const h of parseRangeString(str)) {
+          map[h] = action;
+        }
+      };
+
+      // -----------------------------------------------------------------------
+      // SCENARIO A: OPEN / 2-BET (RFI)
+      // -----------------------------------------------------------------------
+      if (scenario === 'rfi') {
+        const baseRFI = {
+          UTG:  {
+            raise: '66+, ATs+, KTs+, QTs+, JTs, T9s, AJo+, KQo',
+            mixed: '55, A9s, 98s'
+          },
+          UTG1: {
+            raise: '55+, A9s+, A5s, K9s+, Q9s+, J9s+, T9s, 98s, AJo+, KQo',
+            mixed: '44, A4s, 87s, ATo'
+          },
+          MP:   {
+            raise: '44+, A2s+, K9s+, Q9s+, J9s+, T8s+, 98s, 87s, ATo+, KJo+, QJo',
+            mixed: '33, 22, K8s, 76s'
+          },
+          CO:   {
+            raise: '22+, A2s+, K7s+, Q8s+, J8s+, T8s+, 97s+, 87s, 76s, 65s, A9o+, KTo+, QTo+, JTo',
+            mixed: 'K6s, K5s, Q7s, 54s, A8o'
+          },
+          BTN:  {
+            raise: '22+, A2s+, K2s+, Q5s+, J7s+, T7s+, 96s+, 86s+, 75s+, 65s, 54s, A4o+, K9o+, Q9o+, J9o+, T9o',
+            mixed: 'Q4s-Q2s, J6s, T6s, 64s, 53s, A3o, A2o, K8o, 98o'
+          },
+          SB:   {
+            raise: '22+, A2s+, K5s+, Q7s+, J8s+, T8s+, 97s+, 87s, 76s, 65s, A7o+, KTo+, QTo+, JTo',
+            mixed: 'K4s-K2s, Q6s, 54s, A6o-A4o, K9o, Q9o'
+          },
+          BB:   {
+            // BB Vs. Limp / Iso-Raise
+            raise: '77+, ATs+, KJs+, QJs, JTs, AJo+, KQo',
+            bluff: 'A5s-A2s, K9s, Q9s, 98s, 87s, 76s',
+            call:  '66-22, A9s-A6s, K8s-K2s, Q8s-Q2s, J9s-J2s, T9s-T2s, 97s-92s, 86s-82s, 75s-72s, 65s-62s, 54s-52s, 43s, 42s, 32s, ATo-A2o, KJo-K2o, QJo-Q2o, JTo-J2o, T9o-T2o, 98o-92o, 87o-82o, 76o-72o, 65o-62o, 54o-52o, 43o, 42o, 32o'
+          }
+        };
+
+        const cfg = baseRFI[pos];
+        if (cfg.call) apply(cfg.call, 'call');
+        if (cfg.mixed) apply(cfg.mixed, 'mixed');
+        if (cfg.bluff) apply(cfg.bluff, 'bluff');
+        if (cfg.raise) apply(cfg.raise, 'raise');
+
+        // Stack depth adjustments for RFI
+        if (stack === 'short' && pos !== 'BB') {
+          // Tighten low pairs & suited connectors; prefer high-card strength
+          apply('55-22, 87s, 76s, 65s, 54s, 97s, 86s, 75s, 96s', 'fold');
+          if (pos === 'UTG' || pos === 'UTG1') {
+            apply('T9s, 98s, A5s, A4s', 'fold');
+            apply('66', 'mixed');
+          }
+          if (pos === 'BTN' || pos === 'CO') {
+            apply('55-44', 'mixed');
+          }
+        } else if (stack === 'deep' && pos !== 'BB') {
+          // Expand suited connectors, wheel aces, and small pairs for implied odds
+          if (pos === 'UTG') {
+            apply('55, A5s, A4s, 98s, 87s', 'raise');
+            apply('44, 76s', 'mixed');
+          } else if (pos === 'UTG1') {
+            apply('44, A4s, A3s, 87s, 76s', 'raise');
+          } else if (pos === 'MP' || pos === 'CO') {
+            apply('22+, 76s, 65s, 54s', 'raise');
+          }
+        }
+      }
+
+      // -----------------------------------------------------------------------
+      // SCENARIO B: FACING OPEN (3-BET / CALL)
+      // -----------------------------------------------------------------------
+      else if (scenario === 'vs_open') {
+        if (pos === 'UTG' || pos === 'UTG1') {
+          // Rare (e.g. UTG+1 vs UTG) — tight linear 3-bet + selective calls
+          apply('QQ+, AKs, AKo', 'raise');
+          apply('A5s, A4s, KQs', 'bluff');
+          apply('JJ-77, AQs, AJs, KJs, QJs, JTs, T9s', 'call');
+          apply('66, AQo, 98s', 'mixed');
+        } else if (pos === 'MP') {
+          apply('QQ+, AKs, AQs, AKo', 'raise');
+          apply('A5s, A4s, KTs, QTs', 'bluff');
+          apply('JJ-66, AJs, ATs, KQs, KJs, QJs, JTs, T9s, 98s, AQo', 'call');
+          apply('55, 87s, KQo', 'mixed');
+        } else if (pos === 'CO') {
+          apply('JJ+, AKs, AQs, KQs, AKo', 'raise');
+          apply('A5s, A4s, KJs, QJs, T9s, 98s', 'bluff');
+          apply('TT-55, AJs, ATs, KTs, QTs, JTs, 87s, 76s, AQo, KQo', 'call');
+          apply('44, 33, AJo, 65s', 'mixed');
+        } else if (pos === 'BTN') {
+          // Button plays wide in position: strong linear/polarized 3-bet + wide flatting
+          apply('JJ+, AKs, AQs, AJs, KQs, AKo, AQo', 'raise');
+          apply('A5s-A3s, K9s, Q9s, J9s, 87s, 76s', 'bluff');
+          apply('TT-22, ATs-A6s, KJs, KTs, QJs, QTs, JTs, T9s, 98s, 65s, 54s, AJo, KQo, KJo', 'call');
+          apply('A2s, K8s, Q8s, T8s, 97s, ATo, QJo', 'mixed');
+        } else if (pos === 'SB') {
+          // SB uses a 3-bet-or-fold strategy in cash games to avoid rake & OOP play
+          apply('TT+, AKs, AQs, AJs, KQs, KJs, AKo, AQo', 'raise');
+          apply('A5s, A4s, QJs, JTs, T9s, KTs, AJo, KQo', 'bluff');
+          apply('99-77, ATs', 'mixed'); // Very few flats in SB!
+        } else if (pos === 'BB') {
+          // BB defends very wide with pot odds + polarized 3-bet
+          apply('JJ+, AKs, AQs, AKo', 'raise');
+          apply('A5s-A3s, K9s, Q9s, J8s, T8s, 76s, 65s, 54s', 'bluff');
+          apply('TT-22, AJs-A6s, A2s, KQs-K2s, QJs-Q5s, JTs-J7s, T9s-T7s, 98s-96s, 87s-86s, 75s, 64s, AQo-A8o, KQo-K9o, QJo-Q9o, JTo-J9o, T9o', 'call');
+          apply('Q4s-Q2s, J6s, 53s, A7o-A5o, K8o, 98o', 'mixed');
+        }
+
+        // Stack depth adjustments for Facing Open
+        if (stack === 'short') {
+          // Less calling with small pairs/suited connectors, more value 3-betting with high cards
+          apply('55-22, 87s, 76s, 65s, 54s, 97s, 86s, 75s, 64s', 'fold');
+          if (pos !== 'UTG' && pos !== 'UTG1') {
+            apply('TT+, AQs+, AKo, AQo', 'raise');
+          }
+        } else if (stack === 'deep') {
+          // Tighter with dominated offsuit broadways (reverse implied odds), wider with suited connectors & pairs
+          apply('ATo, KJo, QJo, JTo, A9o, KTo, QTo', 'fold');
+          if (pos === 'BTN' || pos === 'BB' || pos === 'CO') {
+            apply('66-22, 98s, 87s, 76s, 65s, 54s', 'call');
+          }
+          if (pos === 'SB') {
+            apply('99, 88, 77, 87s, 76s', 'call');
+          }
+        }
+      }
+
+      // -----------------------------------------------------------------------
+      // SCENARIO C: FACING 3-BET (4-BET / CALL)
+      // -----------------------------------------------------------------------
+      else if (scenario === 'vs_3bet') {
+        if (pos === 'UTG' || pos === 'UTG1') {
+          apply('KK+, AKs', 'raise');
+          apply('A5s, AQs', 'bluff');
+          apply('QQ, JJ, TT, AJs, KQs, AKo', 'call');
+          apply('99, 88, ATs, KJs, QJs, JTs', 'mixed');
+        } else if (pos === 'MP' || pos === 'CO') {
+          apply('QQ+, AKs, AKo', 'raise');
+          apply('A5s, A4s, KJs, AQo', 'bluff');
+          apply('JJ-88, AQs, AJs, ATs, KQs, QJs, JTs, T9s', 'call');
+          apply('77, 66, KTs, QTs, 98s, KQo', 'mixed');
+        } else if (pos === 'BTN' || pos === 'SB' || pos === 'BB') {
+          // Wider 4-bet & defend ranges in late position / blind vs blind
+          apply('QQ+, AKs, AQs, AKo', 'raise');
+          apply('A5s, A4s, A3s, KTs, QTs, AJo, KQo', 'bluff');
+          apply('JJ-66, AJs, ATs, KQs, KJs, QJs, JTs, T9s, 98s, 87s, AQo', 'call');
+          apply('55, 44, A9s, K9s, Q9s, 76s', 'mixed');
+        }
+
+        // Stack depth adjustments for Facing 3-Bet
+        if (stack === 'short') {
+          // 4-betting becomes jam/commit; drop speculative calls
+          apply('JJ+, AKs, AQs, AKo', 'raise');
+          apply('88-22, 98s, 87s, 76s, T9s, JTs, QJs, KJs, KTs, QTs', 'fold');
+          apply('TT, 99, AJs, KQs, AQo', 'call');
+        } else if (stack === 'deep') {
+          // Tighten 4-betting to AA/KK + polar bluffs; call more pocket pairs & suited connectors IP
+          apply('QQ, AQs, AKo', 'call');
+          apply('KK+, AKs', 'raise');
+          apply('A5s, A4s', 'bluff');
+          apply('77-55, 98s, 87s, 76s', 'call');
+          apply('AJo, KQo, AQo', 'fold');
+        }
+      }
+
+      return map;
+    }
+
+    // =========================================================================
+    // 4. RECOMMENDED SIZING & HAND EXPLANATION ENGINE
+    // =========================================================================
+    function getRecommendedSizing(pos, scenario, stack) {
+      if (scenario === 'rfi') {
+        if (pos === 'BB') return 'Iso-Raise to 3.5x–4x BB (+1 BB per extra limper)';
+        if (stack === 'short') return 'Open to 2.0x–2.2x BB (keep SPR manageable)';
+        if (stack === 'deep') return 'Open to 2.5x–3.0x BB (3.5x from SB)';
+        return pos === 'SB' ? 'Open to 3.0x BB (Raise-or-Fold)' : 'Open to 2.5x BB (3x at loose live tables)';
+      }
+      if (scenario === 'vs_open') {
+        if (stack === 'short') return '3-Bet to 2.8x–3.0x IP / 3.5x OOP (or Jam < 25 BB)';
+        if (stack === 'deep') return '3-Bet to 3.5x IP / 4.5x OOP (punish wide deep flats)';
+        return '3-Bet to 3.0x IP / 4.0x OOP';
+      }
+      if (scenario === 'vs_3bet') {
+        if (stack === 'short') return '4-Bet Jam (All-In) with Value & High-Equity Blockers';
+        if (stack === 'deep') return '4-Bet to 2.5x–2.7x the 3-Bet';
+        return '4-Bet to 2.2x–2.5x the 3-Bet';
+      }
+      return '2.5x BB';
+    }
+
+    function getHandDetails(hand, action, pos, scenario, stack) {
+      const r1 = hand[0], r2 = hand[1];
+      const isPair = hand.length === 2;
+      const isSuited = hand.endsWith('s');
+      const combos = isPair ? 6 : (isSuited ? 4 : 12);
+      const fullName = isPair
+        ? `Pocket ${RANK_NAMES[r1]}s`
+        : `${RANK_NAMES[r1]}-${RANK_NAMES[r2]} ${isSuited ? 'Suited' : 'Offsuit'}`;
+
+      let category = 'Speculative Hand';
+      if (isPair) {
+        category = RANKS.indexOf(r1) <= 3 ? 'Premium Pocket Pair' : (RANKS.indexOf(r1) <= 7 ? 'Medium Pocket Pair' : 'Small Pocket Pair');
+      } else if (RANKS.indexOf(r1) <= 4 && RANKS.indexOf(r2) <= 4) {
+        category = isSuited ? 'Suited Broadway' : 'Offsuit Broadway';
+      } else if (r1 === 'A' && isSuited) {
+        category = RANKS.indexOf(r2) >= 9 ? 'Suited Wheel Ace' : 'Suited Ace';
+      } else if (isSuited && Math.abs(RANKS.indexOf(r1) - RANKS.indexOf(r2)) === 1) {
+        category = 'Suited Connector';
+      } else if (isSuited) {
+        category = 'Suited Gapper / Rag';
+      } else {
+        category = 'Offsuit Hand';
+      }
+
+      // Generate concise strategic rationale
+      let reason = '';
+      if (action === 'raise') {
+        if (scenario === 'rfi') {
+          reason = `Strong opening hand from ${POSITION_INFO[pos].short}. It has high raw equity and plays profitably post-flop as the pre-flop aggressor.`;
+        } else if (scenario === 'vs_open') {
+          reason = `Clear value 3-bet. Builds a big pot against weaker hands that will call, denies equity, and lets you take the betting lead.`;
+        } else {
+          reason = `Premium 4-bet for value. Dominates the opponent's 3-betting range and is happy to play for stacks${stack === 'short' ? ' immediately at short stack depth' : ''}.`;
+        }
+      } else if (action === 'bluff') {
+        if (r1 === 'A' && isSuited) {
+          reason = `Ideal polarized bluff! Holding an Ace blocks AA/AK, while being suited gives you nut-flush equity and wheel straight potential if called.`;
+        } else {
+          reason = `Polarized bluff raise for board coverage. Too weak to flat profitably in this spot, but has strong playability, blockers, and fold equity.`;
+        }
+      } else if (action === 'call') {
+        if (pos === 'BB' && scenario === 'rfi') {
+          reason = `Check behind in the BB to realize your equity for free against a limper without bloating the pot out of position.`;
+        } else if (isPair || (isSuited && Math.abs(RANKS.indexOf(r1) - RANKS.indexOf(r2)) <= 2)) {
+          reason = `Profitable call with strong implied odds${stack === 'deep' ? ' (especially amplified at 150+ BB)' : ''}. Aims to flop sets, straights, or flushes to win big pots.`;
+        } else {
+          reason = `Solid flat call. Plays well against the opponent's range without turning your hand into a bluff or bloating the pot against stronger holdings.`;
+        }
+      } else if (action === 'mixed') {
+        reason = `Borderline / situational hand. Mix between playing and folding depending on table rake, opponent tightness, and whether weak players are in the blinds.`;
+      } else {
+        if (!isSuited && RANKS.indexOf(r1) <= 3 && RANKS.indexOf(r2) <= 5 && stack === 'deep') {
+          reason = `Fold. At deep stacks, dominated offsuit broadways suffer from severe reverse implied odds when you hit top pair against a better kicker.`;
+        } else {
+          reason = `Disciplined fold. Playing this hand from ${POSITION_INFO[pos].short} in this scenario is negative EV long-term due to domination, rake, or positional disadvantage.`;
+        }
+      }
+
+      return { fullName, combos, category, reason };
+    }
+
+    // =========================================================================
+    // 5. RENDERING & INTERACTION
+    // =========================================================================
+    const ACTION_STYLES = {
+      raise: { bg: 'bg-rose-500 hover:bg-rose-400 text-white border-rose-400/50', badge: 'bg-rose-500/20 text-rose-300 border-rose-500/40', label: 'Value Raise' },
+      bluff: { bg: 'bg-amber-500 hover:bg-amber-400 text-slate-950 border-amber-400/50', badge: 'bg-amber-500/20 text-amber-300 border-amber-500/40', label: 'Bluff / Polar' },
+      call:  { bg: 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-emerald-400/50', badge: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40', label: 'Call / Flat' },
+      mixed: { bg: 'bg-violet-500 hover:bg-violet-400 text-white border-violet-400/50', badge: 'bg-violet-500/20 text-violet-300 border-violet-500/40', label: 'Mixed' },
+      fold:  { bg: 'bg-slate-800/90 hover:bg-slate-700 text-slate-500 border-slate-700/60', badge: 'bg-slate-800 text-slate-400 border-slate-700', label: 'Fold' }
+    };
+
+    function renderMatrix() {
+      const container = document.getElementById('hand-matrix');
+      const rangeMap = getRangeMap(state.position, state.scenario, state.stack);
+      container.innerHTML = '';
+
+      let counts = { raise: 0, bluff: 0, call: 0, mixed: 0, fold: 0 };
+      const TOTAL_COMBOS = 1326;
+
+      for (let r = 0; r < 13; r++) {
+        for (let c = 0; c < 13; c++) {
+          let hand = '';
+          let combos = 0;
+          if (r === c) {
+            hand = RANKS[r] + RANKS[c];
+            combos = 6;
+          } else if (r < c) {
+            hand = RANKS[r] + RANKS[c] + 's';
+            combos = 4;
+          } else {
+            hand = RANKS[c] + RANKS[r] + 'o';
+            combos = 12;
+          }
+
+          const action = rangeMap[hand] || 'fold';
+          counts[action] += combos;
+
+          const cell = document.createElement('button');
+          cell.type = 'button';
+          cell.dataset.hand = hand;
+          cell.className = `matrix-cell relative flex items-center justify-center rounded-md sm:rounded-lg border text-[10px] sm:text-xs font-mono font-bold cursor-pointer ${ACTION_STYLES[action].bg} ${state.selectedHand === hand ? 'selected-cell' : ''}`;
+          cell.textContent = hand;
+
+          cell.addEventListener('mouseenter', () => inspectHand(hand, action));
+          cell.addEventListener('click', () => {
+            state.selectedHand = hand;
+            document.querySelectorAll('.matrix-cell').forEach(el => el.classList.remove('selected-cell'));
+            cell.classList.add('selected-cell');
+            inspectHand(hand, action);
+          });
+
+          container.appendChild(cell);
+        }
+      }
+
+      // Update Live Stats Bar
+      const playable = counts.raise + counts.bluff + counts.call + counts.mixed;
+      document.getElementById('stat-playable').textContent = ((playable / TOTAL_COMBOS) * 100).toFixed(1) + '%';
+      document.getElementById('stat-raise').textContent = ((counts.raise / TOTAL_COMBOS) * 100).toFixed(1) + '%';
+      document.getElementById('stat-bluff').textContent = ((counts.bluff / TOTAL_COMBOS) * 100).toFixed(1) + '%';
+      document.getElementById('stat-call').textContent = ((counts.call / TOTAL_COMBOS) * 100).toFixed(1) + '%';
+      document.getElementById('stat-mixed').textContent = ((counts.mixed / TOTAL_COMBOS) * 100).toFixed(1) + '%';
+      document.getElementById('stat-fold').textContent = ((counts.fold / TOTAL_COMBOS) * 100).toFixed(1) + '%';
+
+      // Update Sizing & Titles
+      const scenarioLabels = {
+        rfi: state.position === 'BB' ? 'Vs. Limp / Iso-Raise' : 'Open / 2-Bet (RFI)',
+        vs_open: 'Facing Open (3-Bet / Call)',
+        vs_3bet: 'Facing 3-Bet (4-Bet / Call)'
+      };
+      const stackLabels = { short: '< 40 BB', standard: '100 BB', deep: '150–200+ BB' };
+
+      document.getElementById('matrix-title').textContent =
+        `${POSITION_INFO[state.position].short} — ${scenarioLabels[state.scenario]} • ${stackLabels[state.stack]}`;
+      document.getElementById('sizing-badge').textContent =
+        getRecommendedSizing(state.position, state.scenario, state.stack);
+
+      // Show/Hide BB RFI Notice
+      const bbNotice = document.getElementById('bb-rfi-notice');
+      if (state.position === 'BB' && state.scenario === 'rfi') {
+        bbNotice.classList.remove('hidden');
+      } else {
+        bbNotice.classList.add('hidden');
+      }
+
+      // Refresh inspector for currently selected hand
+      const selAction = rangeMap[state.selectedHand] || 'fold';
+      inspectHand(state.selectedHand, selAction);
+    }
+
+    function inspectHand(hand, action) {
+      const details = getHandDetails(hand, action, state.position, state.scenario, state.stack);
+      const style = ACTION_STYLES[action];
+      const stackShort = { short: '<40 BB', standard: '100 BB', deep: '150+ BB' }[state.stack];
+      const scenShort = { rfi: 'RFI', vs_open: 'vs Open', vs_3bet: 'vs 3-Bet' }[state.scenario];
+
+      document.getElementById('inspector-hand').textContent = hand;
+      document.getElementById('inspector-fullname').textContent = `${details.fullName} • ${details.combos} combos`;
+      const badge = document.getElementById('inspector-action-badge');
+      badge.textContent = style.label;
+      badge.className = `px-3 py-1.5 rounded-xl text-xs font-bold uppercase tracking-wide border ${style.badge}`;
+
+      document.getElementById('inspector-reason').textContent = details.reason;
+      document.getElementById('inspector-category').textContent = details.category;
+      document.getElementById('inspector-combos').textContent = `${details.combos} / 1,326 (${((details.combos / 1326) * 100).toFixed(2)}%)`;
+      document.getElementById('inspector-spot').textContent = `${POSITION_INFO[state.position].short} • ${scenShort} • ${stackShort}`;
+    }
+
+    // =========================================================================
+    // 6. CONTROL HANDLERS
+    // =========================================================================
+    function setStack(stack) {
+      state.stack = stack;
+      document.querySelectorAll('.stack-btn').forEach(btn => {
+        const active = btn.dataset.stack === stack;
+        btn.className = active
+          ? 'stack-btn px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border transition-all bg-sky-500/20 border-sky-400 text-white shadow-sm shadow-sky-500/10'
+          : 'stack-btn px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border transition-all bg-slate-900/80 border-slate-700/80 text-slate-300 hover:border-slate-500';
+      });
+      document.getElementById('stack-badge').textContent = STACK_INFO[stack].badge;
+      document.getElementById('stack-explanation').textContent = STACK_INFO[stack].desc;
+      renderMatrix();
+    }
+
+    function setScenario(scenario) {
+      state.scenario = scenario;
+      document.querySelectorAll('.scenario-btn').forEach(btn => {
+        const active = btn.dataset.scenario === scenario;
+        btn.className = active
+          ? 'scenario-btn px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border transition-all bg-rose-500/20 border-rose-400 text-white'
+          : 'scenario-btn px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border transition-all bg-slate-900/80 border-slate-700/80 text-slate-300 hover:border-slate-500';
+      });
+      renderMatrix();
+    }
+
+    function setPosition(pos) {
+      state.position = pos;
+      document.getElementById('position-label').textContent = POSITION_INFO[pos].label;
+
+      // Update Pills
+      document.querySelectorAll('.pos-btn').forEach(btn => {
+        const active = btn.dataset.pos === pos;
+        btn.className = active
+          ? 'pos-btn py-1.5 rounded-lg text-xs font-bold border transition-all bg-emerald-500/20 border-emerald-400 text-emerald-300'
+          : 'pos-btn py-1.5 rounded-lg text-xs font-bold border transition-all bg-slate-900/80 border-slate-700/80 text-slate-400 hover:text-slate-200 hover:border-slate-500';
+      });
+
+      // Update SVG Table Seats
+      Object.keys(POSITION_INFO).forEach(p => {
+        const g = document.getElementById(`seat-${p}`);
+        if (!g) return;
+        const circle = g.querySelector('.seat-circle');
+        const text = g.querySelector('.seat-text');
+        if (p === pos) {
+          circle.setAttribute('fill', '#10b981');
+          circle.setAttribute('stroke', '#a7f3d0');
+          circle.setAttribute('stroke-width', '2.5');
+          text.setAttribute('fill', '#022c22');
+        } else {
+          circle.setAttribute('fill', '#1e293b');
+          circle.setAttribute('stroke', '#475569');
+          circle.setAttribute('stroke-width', '2');
+          text.setAttribute('fill', '#cbd5e1');
+        }
+      });
+
+      renderMatrix();
+    }
+
+    function switchTab(tab) {
+      const pre = document.getElementById('tab-preflop');
+      const post = document.getElementById('tab-postflop');
+      const btnPre = document.getElementById('tab-btn-preflop');
+      const btnPost = document.getElementById('tab-btn-postflop');
+
+      if (tab === 'preflop') {
+        pre.classList.remove('hidden');
+        post.classList.add('hidden');
+        btnPre.className = 'flex-1 sm:flex-none px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all bg-slate-800 text-white shadow-sm';
+        btnPost.className = 'flex-1 sm:flex-none px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all text-slate-400 hover:text-slate-200';
+      } else {
+        pre.classList.add('hidden');
+        post.classList.remove('hidden');
+        btnPost.className = 'flex-1 sm:flex-none px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all bg-slate-800 text-white shadow-sm';
+        btnPre.className = 'flex-1 sm:flex-none px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all text-slate-400 hover:text-slate-200';
+        updateCalculator();
+      }
+    }
+
+    // =========================================================================
+    // 7. POT ODDS, EQUITY & SPR CALCULATOR
+    // =========================================================================
+    function updateCalculator() {
+      const pot = Math.max(0.1, parseFloat(document.getElementById('calc-pot').value) || 0);
+      const bet = Math.max(0.1, parseFloat(document.getElementById('calc-bet').value) || 0);
+      const stack = Math.max(0, parseFloat(document.getElementById('calc-stack').value) || 0);
+
+      // Required Equity: Bet / (Pot + 2 * Bet)
+      const reqEquity = (bet / (pot + 2 * bet)) * 100;
+      // Pot Odds Ratio: (Pot + Bet) / Bet : 1
+      const oddsRatio = (pot + bet) / bet;
+      // MDF: Pot / (Pot + Bet)
+      const mdf = (pot / (pot + bet)) * 100;
+      // SPR: Remaining Effective Stack / Current Pot
+      const spr = stack / pot;
+
+      document.getElementById('out-equity').textContent = reqEquity.toFixed(1) + '%';
+      document.getElementById('out-odds').textContent = `${oddsRatio.toFixed(1)} : 1`;
+      document.getElementById('out-odds-num').textContent = oddsRatio.toFixed(1);
+      document.getElementById('out-mdf').textContent = mdf.toFixed(1) + '%';
+      document.getElementById('out-spr').textContent = spr.toFixed(1);
+
+      const sprTag = document.getElementById('out-spr-tag');
+      const sprDesc = document.getElementById('out-spr-desc');
+      if (spr < 3) {
+        sprTag.textContent = 'Low SPR (< 3)';
+        sprTag.className = 'text-[11px] font-bold px-2 py-0.5 rounded-md bg-rose-500/20 text-rose-300';
+        sprDesc.textContent = 'Low SPR: Commit with Top Pair+ and strong draws. Folding top pair is usually a mistake.';
+      } else if (spr <= 7) {
+        sprTag.textContent = 'Medium SPR (3–7)';
+        sprTag.className = 'text-[11px] font-bold px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300';
+        sprDesc.textContent = 'Medium SPR: Strong Top Pair (TPTK) & Two Pair+ can play for stacks; exercise caution with weak pairs.';
+      } else {
+        sprTag.textContent = 'High SPR (8+)';
+        sprTag.className = 'text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300';
+        sprDesc.textContent = 'High SPR: You generally need Sets, Straights, or Flushes to stack off comfortably. Control pots with one pair.';
+      }
+    }
+
+    // =========================================================================
+    // 8. INITIALIZATION
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      setStack('standard');
+      setPosition('UTG');
+      setScenario('rfi');
+      updateCalculator();
+    });
+  </script>
+</body>
+</html>
